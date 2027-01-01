@@ -16,6 +16,27 @@ Everything lives in one SQLite file on your disk:
 - **Yours.** One file at `~/.amnesia/amnesia.db`; export it, back it up, forget
   a memory or purge the whole store at any time.
 
+## Contents
+
+- [Why](#why)
+- [Architecture](#architecture)
+- [Quickstart](#quickstart)
+- [Zero-config takeover mode](#zero-config-takeover-mode-plain-ollama-run-gets-memory)
+- [Always-on memory mode (Windows)](#always-on-memory-mode-starts-with-windows)
+- [Import your old Ollama desktop chats](#import-your-old-ollama-desktop-chats)
+- [Features](#features)
+- [CLI reference](#cli-reference)
+- [Configuration](#configuration)
+- [Integrations](#integrations)
+- [Memory model](#memory-model)
+- [Privacy and security](#privacy-and-security)
+- [Troubleshooting](#troubleshooting)
+- [Project layout](#project-layout)
+- [Roadmap](#roadmap)
+- [Status](#status)
+- [Documentation](#documentation)
+- [License](#license)
+
 ## Why
 
 Local LLMs are private - and forgetful. Every restart starts from zero: no idea
@@ -412,6 +433,41 @@ Inside `amnesia chat`: `/help`, `/remember TEXT`, `/recall Q`, `/profile`,
 `/timeline`, `/events`, `/forget N`, `/new`, `/session`, `/model NAME`,
 `/memory on|off`, `/stats`, `/export PATH`, `/quit`.
 
+## Configuration
+
+Settings resolve from lowest to highest precedence: built-in defaults ->
+`~/.amnesia/config.json` -> environment variables (or a `.env` file) -> CLI
+flags. Copy [`.env.example`](.env.example) to `.env` (or `~/.amnesia/.env`) and
+uncomment what you need; `amnesia config show` prints the effective values.
+
+| Variable | Default | What it controls |
+|---|---|---|
+| `AMNESIA_HOME` | `~/.amnesia` | Directory for the database, `config.json` and logs |
+| `AMNESIA_DB` | `<AMNESIA_HOME>/amnesia.db` | Full path to the SQLite store |
+| `AMNESIA_OLLAMA_URL` | `http://127.0.0.1:11434` | Ollama daemon Amnesia talks to |
+| `AMNESIA_MODEL` | first installed chat model | Default chat model |
+| `AMNESIA_EMBED_MODEL` | `nomic-embed-text` | Embedding model (`none` disables embeddings) |
+| `AMNESIA_EXTRACTION_MODEL` | chat model | Model used for distillation |
+| `AMNESIA_PROXY_HOST` / `AMNESIA_PROXY_PORT` | `127.0.0.1` / `11435` | Proxy bind address |
+| `AMNESIA_API_TOKEN` | unset | Optional token for `/amnesia/*` routes |
+| `AMNESIA_REQUEST_TIMEOUT` | `600` | Upstream timeout in seconds |
+| `AMNESIA_MEMORY_ENABLED` | `true` | Master switch for remembering and injecting |
+| `AMNESIA_INJECT_CONTEXT` | `true` | Inject the `<amnesia_memory>` block into prompts |
+| `AMNESIA_EXTRACTION` | `true` | Automatic background distillation |
+| `AMNESIA_SUMMARIZATION` | `true` | Distil a session summary when a session ends |
+| `AMNESIA_EXTRACTION_EVERY` | `4` | Turns between automatic extractions |
+| `AMNESIA_EXTRACTION_MIN_CHARS` | `40` | Minimum exchange length worth extracting |
+| `AMNESIA_REDACT` | `true` | Redact secrets before storing text |
+| `AMNESIA_CONTEXT_WINDOW` | `8192` | Context window used for budget planning |
+| `AMNESIA_MEMORY_BUDGET` / `AMNESIA_PROFILE_BUDGET` | `1200` / `350` | Token budgets for recall and profile blocks |
+| `AMNESIA_RECENT_TURNS` | `6` | Recent conversation turns replayed into the prompt |
+| `AMNESIA_SESSION_GAP` | `45` | Inactivity minutes before a new session starts |
+| `AMNESIA_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
+| `AMNESIA_TIMEZONE` | system local time | IANA timezone used when rendering timestamps |
+
+Boolean variables accept `1/0`, `true/false`, `yes/no` and `on/off`. Timestamps
+are always stored in UTC; `AMNESIA_TIMEZONE` only affects display.
+
 ## Integrations
 
 | Client | How to connect | Address |
@@ -636,16 +692,19 @@ amnesia/
     models.py        dataclasses (Memory, Event, Session, Stats, ...)
     embeddings.py    Ollama embeddings + offline hash fallback
     ollama.py        async Ollama HTTP client (chat/stream/embed)
+    ollama_control.py takeover mode: stop/start the managed Ollama daemon
+    ollama_history.py read-only reader for the Ollama desktop chat cache
     retrieval.py     RRF hybrid search + prompt-context builder
     service.py       async Amnesia facade (remember/recall/context)
     extraction.py    LLM fact/event/summary distillation + scheduler
     proxy.py         FastAPI Ollama/OpenAI proxy + dashboard host
+    utils.py         secret redaction, time formatting, token estimates
     static/          dashboard assets (self-contained HTML/CSS/JS)
     cli.py           Typer CLI (entry point: amnesia)
     mcp_server.py    MCP stdio server
   tests/             offline pytest suite (fake Ollama, temp stores)
   docs/              ARCHITECTURE, INTEGRATIONS, SCHEMA, DEMO
-  scripts/           setup / serve / chat / doctor / memory-mode PowerShell helpers
+  scripts/           setup / serve / chat / doctor / memory-mode helpers (.ps1 + .cmd)
   README.md · CONTRIBUTING.md · LICENSE
   pyproject.toml · .env.example · docker-compose.yml
 ```
